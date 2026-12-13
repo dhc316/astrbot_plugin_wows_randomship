@@ -114,6 +114,42 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             result = await self.plugin.dispatch(Event(), "100", "状态")
         self.assertIn("尚未绑定", result)
 
+    async def test_default_draw_sends_an_image_without_yielding_empty_results(self):
+        self.plugin.config.pop("result_style")
+        event = Event("/随机战舰 全部 10 战列舰")
+        replies = [reply async for reply in self.plugin.random_ship(event)]
+        self.assertEqual(replies, [])
+        self.assertEqual(len(event.sent), 1)
+        self.assertTrue(Path(event.sent[0]).is_file())
+        self.assertTrue(event.stopped)
+
+    async def test_image_delivery_failure_falls_back_to_the_full_draw_text(self):
+        self.plugin.config["result_style"] = "image"
+        event = Event("/随机战舰 全部 10 战列舰")
+
+        async def fail_send(_):
+            raise ConnectionError("synthetic adapter rejection")
+
+        event.send = fail_send
+        replies = [reply async for reply in self.plugin.random_ship(event)]
+        self.assertEqual(len(replies), 1)
+        self.assertIn("本次随机舰船", replies[0])
+        self.assertIn("全部船池", replies[0])
+        self.assertIn("候选", replies[0])
+        self.assertTrue(event.stopped)
+
+    async def test_draw_render_failure_falls_back_before_sending(self):
+        self.plugin.config["result_style"] = "image"
+        event = Event("/随机战舰 全部 10 战列舰")
+        with patch.object(
+            self.plugin.cards,
+            "render_ship",
+            side_effect=OSError("synthetic disk error"),
+        ):
+            replies = [reply async for reply in self.plugin.random_ship(event)]
+        self.assertIn("全部船池", replies[0])
+        self.assertEqual(event.sent, [])
+
     async def test_global_update_permission_and_independent_pool(self):
         self.plugin.config["update_admin_only"] = True
         with self.assertRaises(main.UserError):

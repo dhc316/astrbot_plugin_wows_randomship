@@ -1,4 +1,6 @@
-# 随机战舰 v4.0.0
+# 战舰世界·随机战舰 v1.0.0
+
+战舰世界的随机抽船工具，解决你不知道开什么的困扰。支持联网获取账号公开船池，以及登录验证获得完整详细船池。
 
 针对 AstrBot 4.29.4 重写。抽船只读本地快照；公开船池刷新、WG 完整港口授权和 Django 回跳分开处理。
 
@@ -40,7 +42,7 @@
   → 校验 state 和绑定账号 → 获取港口 → 保存成功 → 网页显示结果
 ```
 
-需要配套部署本仓库 `django_backend/` 中的回跳组件，详见 [Django 使用说明](../django_backend/README.md)：
+需要配套部署本仓库 `django_backend/` 中的回跳组件，详见 [Django 使用说明](https://github.com/dhc316/astrbot_plugin_wows_randomship/tree/main/django_backend)：
 
 - `wows_callback_bridge.py`
 - 将 `django_backend/README.md` 中的回跳路由合并到站点 `urls.py`
@@ -74,11 +76,15 @@ WOWS_PLUGIN_CALLBACK = "http://127.0.0.1:6187/wows/callback"
 
 ## 数据与升级
 
+本次版本重新从 1.0.0 开始。旧 v3/v4 用户请备份数据后手动安装本次 ZIP；自动版本检查可能不会将 1.0.0 识别为更高版本。Django 回跳组件请使用配套的 1.0.0 发行版。
+
 数据仍在 `data/plugin_data/astrbot_plugin_wows_random_ship/`。原 `accounts.json` 可直接读取，历史国家代码在内存中规范化；坏文件会报错并保留，不以空数据覆盖。只有首次执行写操作时才提交新版结构。
 
 全船池优先读现有 `pool/ships_clean.json`，没有时用随插件提供的 `ships/ships.json` 初始化。卡片文件采用唯一 ID；保留最近 64 张及最近 10 分钟内文件，避免删除尚在发送的图片。高峰期间数量可暂时超过 64。
 
-如果缺少中文字体，输出自动回退文本。可将中文字体放到插件数据目录的 `font.ttf`。
+抽船、帮助、账号状态、绑定、港口刷新、验证、解绑、列表和全船池更新结果默认发送本地图片。图片渲染或平台发送失败时自动发送完整文字；登录网址和错误提示使用文字。可用 `result_style=text` 始终输出文字。
+
+插件自带 Noto Sans SC 中文字体（SIL OFL 1.1），Linux 和 Docker 无需另行安装字体。可将中文字体放到插件数据目录的 `font.ttf` 覆盖。
 
 ## 开发与验证
 
@@ -97,4 +103,4 @@ python -B -m unittest discover -s django_backend -p test_wows_callback.py -v
 
 测试使用模拟 WG，不读取真实账号、不请求真实港口。涵盖重复登录、公开池刷新、一次性 state、错账号、并发、磁盘失败、旧数据迁移、图片降级及 Django→插件真实本机 HTTP 转接。真实 WG 授权及 QQ 收发仍需部署后用本人账号检查。
 
-Logo 由内置 ImageGen 生成并按用户要求改为平面图标和深青蓝背景；完整编辑提示词见 [logo_prompt.txt](../logo_prompt.txt)。
+Logo 由内置 ImageGen 生成并按用户要求改为平面图标和深青蓝背景；完整编辑提示词见 [logo_prompt.txt](https://github.com/dhc316/astrbot_plugin_wows_randomship/blob/main/logo_prompt.txt)。

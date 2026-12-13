@@ -29,7 +29,7 @@ jobs:
         run: |
           COMPONENT="${TAG%%-v*}"
           if [ "$COMPONENT" = plugin ]; then
-            TITLE="AstrBot 插件 ${TAG#plugin-}"
+            TITLE="战舰世界·随机战舰 ${TAG#plugin-}"
             NOTES=docs/releases/plugin.md
           else
             TITLE="Django 回跳后端 ${TAG#backend-}"

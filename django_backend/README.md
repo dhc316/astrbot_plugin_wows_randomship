@@ -1,6 +1,6 @@
-# 随机战舰 Django 回跳组件 v4.0.0
+# 战舰世界·随机战舰 Django 回跳组件 v1.0.0
 
-配套 AstrBot 插件 v4.0.0。将本包的 `wows_callback_bridge.py`、`templates/` 和 `static/` 合并到现有 Django 项目根目录。
+配套 AstrBot 插件 v1.0.0。将本包的 `wows_callback_bridge.py`、`templates/` 和 `static/` 合并到现有 Django 项目根目录。
 
 在项目 `urls.py` 中导入并注册：
 
@@ -30,4 +30,4 @@ WOWS_PLUGIN_CALLBACK = "http://127.0.0.1:6187/wows/callback"
 
 WG 初次回跳仍可能携带 query 凭证；反向代理的回跳路径请使用不记录 query 参数的访问日志格式。页面禁止缓存并清理地址栏，不引入外部脚本或字体。
 
-本机已通过插件 27 项测试、Django 桥接 7 项测试，以及现有站点 62 项回归测试；浏览器检查了手机/桌面布局、失败重试、复制和 URL 清理。WG 在测试中被模拟，部署后需用本人账号实际授权验证。
+本机已通过插件 31 项测试、Django 桥接 7 项测试，以及现有站点 62 项回归测试；浏览器检查了手机/桌面布局、失败重试、复制和 URL 清理。WG 在测试中被模拟，部署后需用本人账号实际授权验证。

@@ -1,8 +1,8 @@
 name: astrbot_plugin_wows_random_ship
-display_name: 随机战舰
-short_desc: 本地抽船、个人港口更新与重复登录验证
-desc: 按等级、国家与舰种随机抽船，支持公开船池刷新、WG 完整港口授权和 Django 网页回跳。
-version: v4.0.0
+display_name: 战舰世界·随机战舰
+short_desc: 战舰世界的随机抽船工具，解决你不知道开什么的困扰。支持联网获取账号公开船池，以及登录验证获得完整详细船池。
+desc: 战舰世界的随机抽船工具，解决你不知道开什么的困扰。支持联网获取账号公开船池，以及登录验证获得完整详细船池。
+version: v1.0.0
 author: dhc316
 repo: https://github.com/dhc316/astrbot_plugin_wows_randomship
 astrbot_version: ">=4.29.4,<5"

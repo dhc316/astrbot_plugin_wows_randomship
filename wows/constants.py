@@ -1,7 +1,8 @@
 """Shared lookup data and command aliases."""
 
 PLUGIN_NAME = "astrbot_plugin_wows_random_ship"
-VERSION = "4.0.0"
+DISPLAY_NAME = "战舰世界·随机战舰"
+VERSION = "1.0.0"
 
 REGIONS = {
     "asia": {

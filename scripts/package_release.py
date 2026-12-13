@@ -59,6 +59,13 @@ def build(component: str, version: str | None, output: Path) -> Path:
                     for path in (ROOT / directory).glob(pattern)
                 }
             )
+        files.update(
+            {
+                path.relative_to(ROOT).as_posix(): path
+                for path in (ROOT / "assets/fonts").iterdir()
+                if path.is_file()
+            }
+        )
         prefix = "astrbot_plugin_wows_random_ship"
         filename = f"astrbot_plugin_wows_randomship-v{version}.zip"
     elif component == "backend":
@@ -96,7 +103,7 @@ def build(component: str, version: str | None, output: Path) -> Path:
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o100644 << 16
             content = source.read_bytes()
-            if source.suffix != ".png":
+            if source.suffix.lower() not in {".png", ".otf", ".ttf", ".ttc", ".woff2"}:
                 content = content.replace(b"\r\n", b"\n")
             archive.writestr(info, content)
     digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()

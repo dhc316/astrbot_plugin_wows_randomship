@@ -1,13 +1,13 @@
-# 随机战舰 · AstrBot + Django
+# 战舰世界·随机战舰
 
-本地随机抽船、个人公开船池刷新、可重复的 WG 完整港口授权，以及 Django 网页回跳。
+战舰世界的随机抽船工具，解决你不知道开什么的困扰。支持联网获取账号公开船池，以及登录验证获得完整详细船池。
 
 **一个仓库维护两部分，两个独立发行版分别安装。**
 
 | 需要什么 | 下载与使用 |
 | --- | --- |
-| 机器人抽船和账号管理 | [插件发行版 `plugin-v4.0.0`](https://github.com/dhc316/astrbot_plugin_wows_randomship/releases/tag/plugin-v4.0.0) |
-| 浏览器授权成功后自动更新港口 | [Django 后端发行版 `backend-v4.0.0`](https://github.com/dhc316/astrbot_plugin_wows_randomship/releases/tag/backend-v4.0.0) |
+| 机器人抽船和账号管理 | [插件发行版 `plugin-v1.0.0`](https://github.com/dhc316/astrbot_plugin_wows_randomship/releases/tag/plugin-v1.0.0) |
+| 浏览器授权成功后自动更新港口 | [Django 后端发行版 `backend-v1.0.0`](https://github.com/dhc316/astrbot_plugin_wows_randomship/releases/tag/backend-v1.0.0) |
 
 不要把 Django 后端压缩包安装到 AstrBot。GitHub 自动生成的 **Source code** 是整个仓库；请优先下载发行版中明确命名的组件 ZIP。
 
@@ -21,9 +21,11 @@
 https://github.com/dhc316/astrbot_plugin_wows_randomship
 ```
 
-或下载 `astrbot_plugin_wows_randomship-v4.0.0.zip`，使用本地插件安装。依赖由 `requirements.txt` 提供。卡片没有可用中文字体时回退为文本，可在插件数据目录放置 `font.ttf`。
+或下载 `astrbot_plugin_wows_randomship-v1.0.0.zip`，使用本地插件安装。依赖由 `requirements.txt` 提供。抽船、状态、帮助和账号操作默认输出图片；图片渲染或发送失败时自动转文字。随包提供中文字体，无需联网下载；登录网址保持可点击的文字。可在插件数据目录放置 `font.ttf` 覆盖字体。
 
 仓库根目录就是插件入口。插件内部名称和数据目录保留为 **`astrbot_plugin_wows_random_ship`**，这是为了继续读取已有账号数据，不必为了仓库改名迁移账号文件。
+
+本次按项目要求将版本重新从 **1.0.0** 开始。已安装旧 v3/v4 的用户请先备份插件数据，再手动安装本次插件 ZIP；版本比较可能不会主动提示更新。Django 仍需配套使用本次 1.0.0 回跳组件。
 
 ## 2. 怎么使用
 
@@ -90,6 +92,16 @@ https://github.com/dhc316/astrbot_plugin_wows_randomship
 
 自动转接失败时，网页可复制私聊验证指令；也可私聊机器人发送 `/随机战舰 验证 <授权回调网址>`。验证凭证不要发到群中。
 
+### 图片与网页预览
+
+抽船卡片使用平面海图纹理、独立等级标识及船池信息；下图为演示数据：
+
+![抽船结果卡片](docs/screenshots/result-card.png)
+
+[帮助卡片](docs/screenshots/help-card.png) · [账号状态卡片](docs/screenshots/status-card.png)
+
+图片与发送失败均有完整文字降级；`result_style=text` 可始终使用文字。
+
 ### 网页预览
 
 下图使用演示数据：
@@ -112,8 +124,8 @@ scripts/package_release.py         两组件分别打包
 
 | 组件 | 版本声明 | Git 标签 | 发行包 |
 | --- | --- | --- | --- |
-| 插件 | `metadata.yaml` | `plugin-v4.0.0` | `astrbot_plugin_wows_randomship-v4.0.0.zip` |
-| Django 后端 | `django_backend/VERSION` | `backend-v4.0.0` | `django_wows_callback-v4.0.0.zip` |
+| 插件 | `metadata.yaml` | `plugin-v1.0.0` | `astrbot_plugin_wows_randomship-v1.0.0.zip` |
+| Django 后端 | `django_backend/VERSION` | `backend-v1.0.0` | `django_wows_callback-v1.0.0.zip` |
 
 两个发行版各自只附本组件 ZIP 和 SHA256 文件。插件发行版设为 GitHub Latest，避免后台包被误当作插件更新包。
 
@@ -133,13 +145,13 @@ python -B -m unittest discover -s tests -v
 python -B -m unittest discover -s django_backend -p test_wows_callback.py -v
 ```
 
-仓库包含 **27 项插件测试及 7 项 Django 桥接测试**，使用模拟 WG 和真实本机 HTTP 转接。原 Django 站点另外执行过 62 项回归测试；这些站点业务测试不属于本仓库。真实 WG 授权与 QQ 收发需要部署后使用本人账号确认。
+仓库包含 **31 项插件测试及 7 项 Django 桥接测试**，使用模拟 WG 和真实本机 HTTP 转接。原 Django 站点另外执行过 62 项回归测试；这些站点业务测试不属于本仓库。真实 WG 授权与 QQ 收发需要部署后使用本人账号确认。
 
 分别打包：
 
 ```shell
-python scripts/package_release.py --component plugin --version 4.0.0
-python scripts/package_release.py --component backend --version 4.0.0
+python scripts/package_release.py --component plugin --version 1.0.0
+python scripts/package_release.py --component backend --version 1.0.0
 ```
 
 推送 `plugin-v*` 或 `backend-v*` 标签会分别生成对应 GitHub Release；两部分可独立升级版本。
@@ -147,3 +159,5 @@ python scripts/package_release.py --component backend --version 4.0.0
 原账号文件、运行数据、站点密钥和环境配置不属于仓库内容。升级前请备份 `data/plugin_data/astrbot_plugin_wows_random_ship/`。
 
 Logo 使用内置 ImageGen 制作；[生成与编辑提示词](logo_prompt.txt)。许可见 [LICENSE](LICENSE)。
+
+随插件分发的 Noto Sans SC 字体使用 SIL OFL 1.1，来源和许可见 [字体说明](assets/fonts/README.md)。

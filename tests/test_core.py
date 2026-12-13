@@ -273,6 +273,32 @@ class LocalTests(unittest.TestCase):
             self.assertTrue(first.exists() and second.exists())
             self.assertLessEqual(len(list(Path(directory).glob("card-*.png"))), 64)
 
+    def test_bundled_font_and_long_ship_name_render_without_system_fonts(self):
+        from PIL import Image
+
+        self.assertTrue(cards.BUNDLED_FONT.is_file())
+        self.assertEqual(cards.font(24).path, str(cards.BUNDLED_FONT))
+        with tempfile.TemporaryDirectory() as directory:
+            renderer = cards.Cards(
+                Path(directory), Path(directory) / "missing.ttf", ROOT / "logo.png"
+            )
+            path = renderer.render_ship(
+                {
+                    "name": "极长的舰船名称" * 12,
+                    "tier": 11,
+                    "type": "Battleship",
+                    "nation": "usa",
+                },
+                "完整港口",
+                "8/9/10/11级 / 美国/日本 / 战列舰" * 4,
+                128,
+                True,
+            )
+            with Image.open(path) as image:
+                self.assertEqual(image.width, 1080)
+                self.assertGreater(image.height, 810)
+                image.verify()
+
 
 class ClientTests(unittest.IsolatedAsyncioTestCase):
     async def test_private_null_is_not_an_empty_valid_port(self):
