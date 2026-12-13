@@ -1,0 +1,7 @@
+Tool: built-in image_gen (ImageGen). Final asset: logo.png.
+
+Flat redesign prompt:
+Transform this plugin logo into a restrained contemporary FLAT 2D app icon. Keep only the concept of a warship and random ship selection. A simple geometric side-profile ship silhouette integrated with a compact dice/shuffle motif. Solid midnight navy background, off-white ship, one muted cyan accent. Broad clean shapes, consistent line weights, crisp vector-like edges, generous negative space. Extremely simplified, readable at 32 pixels. No 3D, metal texture, shading, gradients, glow, realistic waves, ornamental wings, heraldic crest, typography, or fine detail. Square icon; make it feel like a modern developer tool, not a game achievement badge.
+
+Final background edit prompt:
+Edit only the background of this accepted flat naval app icon: replace the nearly black textured navy with a perfectly uniform, solid matte desaturated petrol teal, hex #173E48. Preserve the exact flat off-white ship silhouette, cyan shuffle arrows and die, layout, sizes, margins, and foreground colors. No gradient, texture, metallic shading, glow, vignette, or added elements. Keep the clean flat 2D vector-like appearance.

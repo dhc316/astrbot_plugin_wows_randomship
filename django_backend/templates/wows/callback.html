@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>港口授权 · 随机战舰</title>
+  <link rel="icon" href="/static/wows/logo.png" type="image/png">
+  <style>
+    :root{color-scheme:light;--ink:#163e47;--muted:#617b80;--line:#d9e5e4;--paper:#f5f8f5;--accent:#157e83}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);font-size:15px;line-height:1.7}button{font:inherit;cursor:pointer}a{color:inherit}button:focus-visible,a:focus-visible{outline:3px solid #36b7bc;outline-offset:4px}
+    .page{min-height:100svh;display:flex;flex-direction:column}.top{padding:28px 5.5%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}.brand{display:flex;gap:12px;align-items:center;font-weight:700;letter-spacing:.02em}.brand img{height:42px;width:42px;border-radius:11px}.brand small{display:block;font:11px/1.5 ui-monospace,monospace;letter-spacing:.15em;color:var(--muted)}.secure{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center}.secure:before{content:"";width:7px;height:7px;border-radius:50%;background:#388a73}
+    main{width:min(1100px,89%);margin:auto;display:grid;grid-template-columns:1fr 1.05fr;gap:90px;padding:78px 0}.eyebrow{font:12px ui-monospace,monospace;letter-spacing:.2em;color:var(--accent);margin:0 0 25px}.intro h1{font-size:clamp(35px,4.5vw,53px);line-height:1.25;letter-spacing:-.04em;font-weight:600;margin:0 0 23px}.intro h1 span{display:block;color:#658a8c}.intro>p{max-width:360px;color:var(--muted);line-height:1.9;margin:0}.naval{height:178px;position:relative;margin-top:45px;overflow:hidden;max-width:370px;border-bottom:1px solid #bbd3d2}.ring{position:absolute;border:1px solid #d5e4e1;border-radius:50%;width:280px;height:280px;left:35px;top:20px}.ring:before,.ring:after{content:"";position:absolute;inset:35px;border:1px solid #d5e4e1;border-radius:50%}.ring:after{inset:70px}.naval img{position:absolute;height:116px;width:116px;left:114px;top:40px;border-radius:26px;transform:rotate(-5deg)}.coord{position:absolute;bottom:9px;right:0;font:10px ui-monospace,monospace;color:#83a1a0;letter-spacing:.14em}
+    .panel{background:#fff;border:1px solid var(--line);border-radius:23px;padding:36px;box-shadow:0 16px 48px #163e4706;align-self:center}.panel-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px}.tag{font:11px ui-monospace,monospace;color:var(--muted);letter-spacing:.13em}.badge{background:#eef6f3;color:#4f7d71;border-radius:20px;padding:4px 11px;font-size:11px}.status-icon{display:grid;place-items:center;background:#eaf5f2;color:#238476;border-radius:17px;width:56px;height:56px;font-size:28px;margin-bottom:18px}.status-icon.loading:after{content:"";width:22px;height:22px;border:2px solid #c5dfdc;border-top-color:#157e83;border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.status-icon.failed{background:#faf0e8;color:#a97042}.panel h2{font-size:25px;font-weight:600;letter-spacing:-.03em;margin:0 0 9px}.description{color:var(--muted);font-size:14px;margin:0 0 26px;min-height:48px}.steps{list-style:none;padding:0;margin:0 0 25px}.steps li{display:flex;align-items:center;gap:12px;font-size:13px;padding:11px 0;color:#8b9e9d}.number{display:grid;place-items:center;width:23px;height:23px;border:1px solid #dbe6e3;border-radius:50%;font:11px ui-monospace,monospace}.steps li.done{color:#386e65}.steps li.done .number{background:#e9f3ee;border-color:#e9f3ee}.steps li.active{color:var(--ink)}.steps li.active .number{border-color:var(--accent);color:var(--accent)}
+    .result{border-top:1px solid var(--line);padding-top:16px;margin-bottom:23px}.row{display:flex;justify-content:space-between;gap:12px;font-size:13px;margin:8px 0}.row dt{color:var(--muted)}.row dd{margin:0;text-align:right;overflow-wrap:anywhere}.command{background:#f1f6f4;border:1px solid #e0eae7;border-radius:12px;padding:13px 15px;display:flex;gap:10px;justify-content:space-between;align-items:center}.command code{font:13px "Microsoft YaHei",sans-serif}.copy-small{border:0;background:none;color:var(--accent);white-space:nowrap;font-size:12px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:17px}.primary,.secondary{border-radius:10px;padding:10px 17px;font-weight:500;font-size:13px}.primary{background:var(--ink);border:1px solid var(--ink);color:white}.secondary{background:white;border:1px solid var(--line);color:var(--ink)}button:disabled{opacity:.5;cursor:wait}.note{font-size:11px;color:#829590;margin:17px 0 0}.hint{font-size:12px;color:var(--muted);margin:13px 0 0}.footer{padding:22px 5.5%;border-top:1px solid var(--line);display:flex;justify-content:space-between;font-size:11px;color:#8a9e9b;gap:16px}.footer span:last-child{font:10px ui-monospace,monospace;letter-spacing:.12em}[hidden]{display:none!important}
+    @media(max-width:760px){.top{padding:20px 6%}.secure{font-size:0}.secure:before{width:8px;height:8px}main{width:88%;grid-template-columns:1fr;gap:32px;padding:39px 0 45px}.intro h1{font-size:35px;max-width:430px;margin-bottom:15px}.intro h1 span{display:block;margin-left:0}.eyebrow{margin-bottom:18px}.intro>p{font-size:13px;max-width:none}.naval{display:none}.panel{padding:25px;border-radius:18px}.footer{padding:18px 6%;font-size:10px}.footer span:last-child{font-size:9px}.description{min-height:0}.panel h2{font-size:24px}}
+    @media(prefers-reduced-motion:reduce){.status-icon.loading:after{animation:none}}
+  </style>
+</head>
+<body><div class="page">
+  <header class="top"><div class="brand"><img src="/static/wows/logo.png" alt="随机战舰"><div>随机战舰<small>RANDOM SHIP / WOWS</small></div></div><div class="secure">WG 账号授权</div></header>
+  <main>
+    <section class="intro"><p class="eyebrow">YOUR FLEET, READY TO SAIL.</p><h1>让下一场出航，<span>多一点随机。</span></h1><p>连接你的战舰世界账号，将完整港口同步到机器人。每次抽船，都从你真正拥有的舰船开始。</p><div class="naval" aria-hidden="true"><div class="ring"></div><img src="/static/wows/logo.png" alt=""><span class="coord">FLEET CONNECTION / 01</span></div></section>
+    <section class="panel" aria-labelledby="status-title"><div class="panel-top"><span class="tag">PORT AUTHORIZATION</span><span class="badge" id="badge">正在连接</span></div>
+      <div id="status-icon" class="status-icon loading" aria-hidden="true"></div>
+      <div aria-live="polite" aria-atomic="true"><h2 id="status-title">{% if initial_error %}还差最后一步{% else %}正在准备你的港口{% endif %}</h2><p id="description" class="description">{{ initial_error|default:"正在确认授权并获取最新的港口舰船，完成前请稍等片刻。" }}</p></div>
+      <ol class="steps" id="steps"><li class="active"><span class="number">1</span>确认本次 WG 授权</li><li><span class="number">2</span>读取完整港口舰船</li><li><span class="number">3</span>保存到机器人船池</li></ol>
+      <dl class="result" id="result" hidden><div class="row"><dt>战舰世界账号</dt><dd id="account"></dd></div><div class="row"><dt>服务器</dt><dd id="server"></dd></div><div class="row"><dt>完整港口</dt><dd id="count"></dd></div><div class="row"><dt>更新于</dt><dd id="updated"></dd></div></dl>
+      <div class="command"><code>/随机战舰 我的</code><button class="copy-small" id="copy-draw" type="button">复制指令</button></div>
+      <div class="actions"><button class="primary" id="retry" type="button" hidden>重新连接</button><button class="secondary" id="manual" type="button" hidden>复制私聊验证指令</button></div>
+      <p class="hint" id="hint" hidden>复制后，在机器人私聊中发送。验证指令包含临时凭证，请勿发到群聊。</p>
+      <textarea id="manual-text" aria-label="可手动复制的指令" readonly hidden style="width:100%;margin-top:12px;padding:12px;border:1px solid #d9e5e4;border-radius:8px;resize:vertical;font:12px/1.6 monospace"></textarea>
+      <p class="note" id="note">本站仅转接本次授权；港口数据由你的机器人保存。</p>
+      <noscript><p class="hint">请启用 JavaScript 完成自动连接，或将当前回调网址通过私聊发送给机器人：/随机战舰 验证 &lt;网址&gt;。</p></noscript>
+    </section>
+  </main>
+  <footer class="footer"><span>随时可以重新登录，更新你的完整港口。</span><span>READY WHEN YOU ARE.</span></footer>
+</div>
+{{ bridge_data|json_script:"bridge-data" }}
+{{ initial_error|json_script:"initial-error" }}
+<script>
+(()=>{
+  const data=JSON.parse(document.getElementById('bridge-data').textContent),initialError=JSON.parse(document.getElementById('initial-error').textContent);
+  const originalURL=location.href;
+  history.replaceState(null,'',location.pathname);
+  const byId=id=>document.getElementById(id);
+  async function copy(text,button){
+    let copied=false;
+    if(navigator.clipboard?.writeText&&window.isSecureContext){try{await navigator.clipboard.writeText(text);copied=true}catch{}}
+    if(!copied){
+      const field=document.createElement('textarea');field.value=text;field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.focus();field.select();
+      try{copied=document.execCommand('copy')}catch{}finally{field.remove()}
+    }
+    if(copied){button.textContent='已复制';setTimeout(()=>button.textContent=button.id==='copy-draw'?'复制指令':'复制私聊验证指令',1800)}
+    else{const field=byId('manual-text');field.value=text;field.hidden=false;field.focus();field.select();byId('description').textContent='指令已展开，请选中复制后发送给机器人；包含授权凭证时请务必私聊。'}
+  }
+  byId('copy-draw').onclick=()=>copy('/随机战舰 我的',byId('copy-draw'));
+  byId('manual').onclick=()=>copy('/随机战舰 验证 '+originalURL,byId('manual'));
+  function failure(message,retryable){byId('status-icon').className='status-icon failed';byId('status-icon').textContent='!';byId('status-title').textContent='还差最后一步';byId('description').textContent=message;byId('badge').textContent='尚未完成';byId('steps').hidden=true;byId('retry').hidden=!retryable;byId('manual').hidden=!retryable;byId('hint').hidden=!retryable;byId('note').textContent='授权未完成时，已有船池会继续保留。'}
+  async function complete(){
+    byId('retry').disabled=true;byId('status-icon').className='status-icon loading';byId('status-icon').textContent='';byId('status-title').textContent='正在准备你的港口';byId('description').textContent='正在确认授权并获取最新的港口舰船，完成前请稍等片刻。';byId('steps').hidden=false;byId('badge').textContent='正在连接';byId('manual').hidden=true;byId('hint').hidden=true;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+    try{const response=await fetch(data.endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':data.csrf},body:JSON.stringify(data.credentials),signal:controller.signal});const result=await response.json();if(!result.ok){failure(result.message||'此次授权没有完成，请重新登录。',!!result.retryable);return}const value=result.result;byId('status-icon').className='status-icon';byId('status-icon').textContent='✓';byId('status-title').textContent='你的港口，已就绪。';byId('description').textContent='完整港口已更新到机器人。回到聊天窗口，开始下一次随机出航。';byId('badge').textContent='同步完成';document.querySelectorAll('.steps li').forEach(item=>{item.className='done';item.querySelector('.number').textContent='✓'});byId('account').textContent=value.nickname;byId('server').textContent=value.server_label;byId('count').textContent=value.count+' 艘舰船';byId('updated').textContent=new Date(value.updated_at*1000).toLocaleString('zh-CN',{hour12:false});byId('result').hidden=false;byId('retry').hidden=true;byId('manual').hidden=true;data.credentials={};}
+    catch{failure('暂时没有收到机器人结果。可以重新连接，或复制验证指令私聊机器人完成授权。',true)}finally{clearTimeout(timer);byId('retry').disabled=false}
+  }
+  byId('retry').onclick=complete;
+  if(initialError){failure(initialError,false)}else{complete()}
+})();
+</script></body></html>

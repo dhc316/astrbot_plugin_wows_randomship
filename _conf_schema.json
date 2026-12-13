@@ -1,0 +1,76 @@
+{
+  "application_id": {
+    "description": "WG 开发者应用 ID（Application ID）",
+    "type": "string",
+    "default": "e819a6c834b845a043138732b3293a65",
+    "hint": "仅在绑定查询与登录验证时用于访问 WG API。建议换成自己在 https://developers.wargaming.net 申请的 ID。"
+  },
+  "result_style": {
+    "description": "卡片展示方式",
+    "type": "string",
+    "default": "image",
+    "options": [
+      "image",
+      "text"
+    ],
+    "hint": "image = 本地渲染的精美卡片图（毫秒级，不联网）；text = 纯文本。"
+  },
+  "auto_update_pool": {
+    "description": "后台自动更新全船池数据",
+    "type": "bool",
+    "default": true,
+    "hint": "关闭后不会定时联网；本地无数据时仍会获取一次，否则插件无法工作。"
+  },
+  "update_interval_days": {
+    "description": "全船池自动更新间隔（天）",
+    "type": "int",
+    "default": 7,
+    "hint": "战舰世界通常周四更新版本，7 天一次比较合适。"
+  },
+  "update_admin_only": {
+    "description": "只允许管理员手动更新全船池",
+    "type": "bool",
+    "default": false
+  },
+  "allow_insecure_ssl": {
+    "description": "允许跳过 TLS 证书校验（不推荐）",
+    "type": "bool",
+    "default": false,
+    "hint": "默认严格校验证书；只有在你明确知道为什么需要时才打开。"
+  },
+  "callback_enabled": {
+    "description": "启用 Django 转接使用的授权回调服务",
+    "type": "bool",
+    "default": true,
+    "hint": "Django 站点需要能访问 callback_host/callback_port；关闭后仍可私聊手动验证。"
+  },
+  "callback_host": {
+    "description": "回调服务监听地址",
+    "type": "string",
+    "default": "0.0.0.0"
+  },
+  "callback_port": {
+    "description": "回调服务监听端口",
+    "type": "int",
+    "default": 6187,
+    "hint": "注意不要和 AstrBot 面板（默认 6185）等端口冲突。"
+  },
+  "callback_path": {
+    "description": "回调路径前缀",
+    "type": "string",
+    "default": "/wows/callback",
+    "hint": "回跳形如 /wows/callback/<用户>/<一次性 state>/。"
+  },
+  "callback_public_base": {
+    "description": "Django 授权回跳站点地址",
+    "type": "string",
+    "default": "",
+    "hint": "例如 https://example.com，Django 站点需部署新版 wows_callback_bridge.py 和回跳路由。"
+  },
+  "site_data_path": {
+    "description": "外部站点数据文件路径（可选，用于自动对齐登录状态）",
+    "type": "string",
+    "default": "",
+    "hint": "可选，兼容旧站点 wows_data.json，只读。新回跳流程无需此文件。"
+  }
+}

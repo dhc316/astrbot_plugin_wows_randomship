@@ -1,0 +1,42 @@
+name: Component release
+on:
+  push:
+    tags: ['plugin-v*', 'backend-v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build only the tagged component
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          COMPONENT="${TAG%%-v*}"
+          VERSION="${TAG#*-v}"
+          python scripts/package_release.py --component "$COMPONENT" --version "$VERSION"
+      - name: Publish separate release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          COMPONENT="${TAG%%-v*}"
+          if [ "$COMPONENT" = plugin ]; then
+            TITLE="AstrBot 插件 ${TAG#plugin-}"
+            NOTES=docs/releases/plugin.md
+          else
+            TITLE="Django 回跳后端 ${TAG#backend-}"
+            NOTES=docs/releases/backend.md
+          fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "$TITLE" --notes-file "$NOTES" --latest=false || gh release view "$TAG"
+          fi
+          gh release upload "$TAG" dist/*.zip dist/*.sha256 --clobber
+          if [ "$COMPONENT" = plugin ]; then gh release edit "$TAG" --latest; fi
