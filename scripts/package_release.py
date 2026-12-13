@@ -92,6 +92,7 @@ def build(component: str, version: str | None, output: Path) -> Path:
             info = zipfile.ZipInfo(
                 f"{prefix}/{relative}", date_time=(2026, 1, 1, 0, 0, 0)
             )
+            info.create_system = 3
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o100644 << 16
             content = source.read_bytes()
@@ -100,7 +101,7 @@ def build(component: str, version: str | None, output: Path) -> Path:
             archive.writestr(info, content)
     digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
     archive_path.with_suffix(".zip.sha256").write_text(
-        f"{digest}  {filename}\n", encoding="utf-8"
+        f"{digest}  {filename}\n", encoding="utf-8", newline="\n"
     )
     return archive_path
 
