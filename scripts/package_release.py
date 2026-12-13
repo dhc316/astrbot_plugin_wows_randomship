@@ -94,7 +94,10 @@ def build(component: str, version: str | None, output: Path) -> Path:
             )
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o100644 << 16
-            archive.writestr(info, source.read_bytes())
+            content = source.read_bytes()
+            if source.suffix != ".png":
+                content = content.replace(b"\r\n", b"\n")
+            archive.writestr(info, content)
     digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
     archive_path.with_suffix(".zip.sha256").write_text(
         f"{digest}  {filename}\n", encoding="utf-8"

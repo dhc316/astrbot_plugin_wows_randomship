@@ -9,7 +9,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      ASTRBOT_ROOT: ${{ runner.temp }}/wows-isolated-test
+      ASTRBOT_ROOT: ${{ github.workspace }}/.test-runtime
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
