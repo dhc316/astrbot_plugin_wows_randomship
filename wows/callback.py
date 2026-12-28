@@ -12,11 +12,14 @@ from .domain import UserError
 class CallbackServer:
     """Expose a small authorization endpoint without sharing account storage."""
 
-    def __init__(self, service, host: str, port: int, path: str):
+    def __init__(
+        self, service, host: str, port: int, path: str, sync_token: str = ""
+    ):
         self.service = service
         self.host = host
         self.port = port
         self.path = "/" + path.strip("/")
+        self.sync_token = sync_token.strip()
         self.runner = None
         self.site = None
 
@@ -77,7 +80,7 @@ class CallbackServer:
         headers = {"Cache-Control": "no-store"}
         try:
             # Unlike /complete, this endpoint receives no WG token or login nonce.
-            secret = os.environ.get("WOWS_WEB_SYNC_TOKEN")
+            secret = self.sync_token or os.environ.get("WOWS_WEB_SYNC_TOKEN")
             if secret:
                 if not secrets.compare_digest(
                     request.headers.get("Authorization", "").encode(),

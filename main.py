@@ -86,6 +86,7 @@ class WowsRandomShip(Star):
                 str(self.config.get("callback_host") or "0.0.0.0"),
                 int(self.config.get("callback_port") or 6187),
                 self.service.callback_path,
+                sync_token=str(self.config.get("web_sync_token") or ""),
             )
             try:
                 await self.callback.start()
