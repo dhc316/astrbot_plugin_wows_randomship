@@ -72,5 +72,11 @@
     "type": "string",
     "default": "",
     "hint": "可选，兼容旧站点 wows_data.json，只读。新回跳流程无需此文件。"
+  },
+  "web_sync_token": {
+    "description": "网页端港口同步密钥（可选）",
+    "type": "string",
+    "default": "",
+    "hint": "与网站 WOWS_WEB_SYNC_TOKEN 一致时，允许网页端 WG 登录后直接通过 Bearer 凭证同步完整港口到机器人。"
   }
 }
