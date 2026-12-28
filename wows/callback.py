@@ -1,6 +1,8 @@
-"""Nonce-protected plugin callback endpoints for Django and direct returns."""
+"""Nonce-protected login callbacks and trusted server-to-server port sync."""
 
 import html
+import os
+import secrets
 
 from aiohttp import web
 
@@ -70,6 +72,43 @@ class CallbackServer:
             text=page, content_type="text/html", status=status, headers=headers
         )
 
+    async def web_sync(self, request: web.Request) -> web.Response:
+        """Accept a verified port from a local bridge or authenticated remote bridge."""
+        headers = {"Cache-Control": "no-store"}
+        try:
+            # Unlike /complete, this endpoint receives no WG token or login nonce.
+            secret = os.environ.get("WOWS_WEB_SYNC_TOKEN")
+            if secret:
+                if not secrets.compare_digest(
+                    request.headers.get("Authorization", "").encode(),
+                    f"Bearer {secret}".encode(),
+                ):
+                    raise UserError("站点同步凭证无效。")
+            elif request.remote not in {"127.0.0.1", "::1"} or any(
+                key in request.headers
+                for key in ("Origin", "Forwarded", "X-Forwarded-For", "X-Real-IP")
+            ):
+                raise UserError("仅允许本机站点服务同步，请配置站点同步凭证。")
+
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise UserError("港口同步参数无效。")
+            result = await self.service.sync_from_web(
+                server=body["server"],
+                account_id=body["account_id"],
+                nickname=body["nickname"],
+                ships=body["ships"],
+                qq=body.get("qq", ""),
+            )
+        except Exception as exc:
+            message = (
+                str(exc) if isinstance(exc, UserError) else "港口同步失败，请检查参数。"
+            )
+            return web.json_response(
+                {"ok": False, "message": message}, status=400, headers=headers
+            )
+        return web.json_response({"ok": True, "result": result}, headers=headers)
+
     async def ping(self, request: web.Request) -> web.Response:
         """Expose service availability without account information."""
         return web.json_response(
@@ -78,8 +117,9 @@ class CallbackServer:
 
     async def start(self) -> None:
         """Bind the configured local callback port."""
-        app = web.Application(client_max_size=8192)
+        app = web.Application(client_max_size=2 * 1024 * 1024)
         app.router.add_post(self.path + "/complete", self.complete)
+        app.router.add_post(self.path + "/web-sync", self.web_sync)
         app.router.add_get(self.path + "/{qq}/{state}/", self.complete)
         app.router.add_get(self.path + "/{qq}/{state}", self.complete)
         app.router.add_get("/wows/ping", self.ping)

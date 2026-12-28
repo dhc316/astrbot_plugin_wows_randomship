@@ -1,12 +1,14 @@
 """AstrBot handler tests with isolated data and no WG requests."""
 
 import importlib
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from test_core import FakeAPI
+from aiohttp import ClientSession
+from test_core import SHIP, WEB_SHIP, FakeAPI
 
 main = importlib.import_module("randomship_test_package.main")
 
@@ -61,10 +63,85 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             )
         self.api = FakeAPI()
         self.plugin.service.client = self.api
+        # Draws use the plugin client directly, not the service's fake WG API.
+        self.enterContext(
+            patch.object(self.plugin.client, "ensure_ship_icon", return_value=None)
+        )
 
     async def asyncTearDown(self):
         await self.plugin.terminate()
         self.temporary.cleanup()
+
+    async def start_web_sync(self):
+        self.enterContext(patch.dict(os.environ, WOWS_WEB_SYNC_TOKEN="test-bridge"))
+        server = main.CallbackServer(
+            self.plugin.service, "127.0.0.1", 0, self.plugin.service.callback_path
+        )
+        self.plugin.callback = server
+        await server.start()
+        port = server.runner.addresses[0][1]
+        return await self.enterAsyncContext(
+            ClientSession(
+                base_url=f"http://127.0.0.1:{port}",
+                headers={"Authorization": "Bearer test-bridge"},
+            )
+        )
+
+    async def test_web_sync_creates_binding_then_updates_all_matches_without_qq(self):
+        client = await self.start_web_sync()
+        url = "/wows/callback/web-sync"
+        body = {
+            "server": "asia",
+            "account_id": 42,
+            "nickname": "player",
+            "qq": "100",
+            "ships": [SHIP, WEB_SHIP],
+        }
+        async with client.post(url, json=body) as response:
+            self.assertEqual(response.status, 200)
+            payload = await response.json()
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["result"]["synced_qqs"], ["100"])
+        self.assertIs(self.plugin.store.get("100")["verified"], True)
+        await self.plugin.service.bind("200", "asia", "player")
+        body.update(qq="", ships=[WEB_SHIP])
+        async with client.post(url, json=body) as response:
+            self.assertEqual(response.status, 200)
+            payload = await response.json()
+            self.assertTrue(payload["ok"])
+            self.assertCountEqual(payload["result"]["synced_qqs"], ["100", "200"])
+        for qq in ("100", "200"):
+            listing = await self.plugin.dispatch(Event(), qq, "列表 我的 10")
+            self.assertIn("完整港口", listing)
+            self.assertIn(WEB_SHIP["name"], listing)
+            self.assertNotIn(SHIP["name"], listing)
+
+    async def test_web_sync_rejects_invalid_input_without_changing_accounts(self):
+        client = await self.start_web_sync()
+        await self.plugin.service.bind("100", "asia", "player")
+        before = self.plugin.store.path.read_bytes()
+        body = {
+            "server": "asia",
+            "nickname": "player",
+            "qq": "100",
+            "ships": [WEB_SHIP],
+        }
+        cases = {
+            "invalid server": {"json": {**body, "server": "invalid", "account_id": 42}},
+            "missing account_id": {"json": body},
+            "broken JSON": {
+                "data": b'{"server":',
+                "headers": {"Content-Type": "application/json"},
+            },
+        }
+        for case, kwargs in cases.items():
+            with self.subTest(case=case):
+                async with client.post("/wows/callback/web-sync", **kwargs) as response:
+                    self.assertEqual(response.status, 400)
+                    payload = await response.json()
+                    self.assertIs(payload["ok"], False)
+                    self.assertTrue(payload["message"])
+                self.assertEqual(self.plugin.store.path.read_bytes(), before)
 
     async def test_handler_accepts_both_normalized_and_slash_commands(self):
         for text in ("随机战舰 全部 10 战列舰", "/随机战舰 全部 10 战列舰"):

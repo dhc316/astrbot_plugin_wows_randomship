@@ -2,15 +2,75 @@
 
 import asyncio
 import copy
+import re
 import secrets
 import time
 from collections import defaultdict
 from urllib.parse import quote, urlencode, urlsplit
 
+from .client import https_image_url
 from .constants import REGION_LABELS, REGIONS
-from .domain import UserError
+from .domain import UserError, normalize_ship
 
 LOGIN_TTL = 900
+
+
+def _clear_login(record: dict) -> None:
+    for key in (
+        "access_token",
+        "token_expires_at",
+        "token",
+        "refresh_token",
+        "expires_at",
+        "login_state",
+        "login_state_at",
+        "completed_login",
+    ):
+        record.pop(key, None)
+
+
+def _positive_int(value: object, field: str) -> int:
+    if isinstance(value, str) and value.strip().isdecimal():
+        try:
+            value = int(value)
+        except ValueError as exc:
+            raise UserError(f"{field}无效。") from exc
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise UserError(f"{field}必须为正整数。")
+    return value
+
+
+def _web_ship(ship: dict) -> dict:
+    """Keep only the fields used by the bot, never web credentials or file paths."""
+    if not isinstance(ship, dict):
+        raise UserError("舰船资料格式无效。")
+
+    def text(key: str) -> str:
+        value = ship.get(key)
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise UserError("舰船资料格式无效。")
+        return value.strip()
+
+    name_en = text("name_en")
+    name = text("name") or name_en
+    if not name:
+        raise UserError("舰船名称不能为空。")
+    tier = ship.get("tier")
+    return normalize_ship(
+        {
+            "ship_id": _positive_int(ship.get("ship_id"), "舰船 ID"),
+            "name": name,
+            "name_en": name_en,
+            "tier": _positive_int(tier, "舰船等级") if tier is not None else None,
+            "nation": text("nation"),
+            "type": text("type"),
+            "is_premium": ship.get("is_premium") is True,
+            "is_special": ship.get("is_special") is True,
+            "image_url": https_image_url(ship.get("image_url")),
+        }
+    )
 
 
 class PortService:
@@ -88,16 +148,75 @@ class PortService:
                 previous["server"], int(previous["account_id"]), self.pool.translate
             )
             record = self.snapshot(previous, ships, "public")
-            for key in (
-                "access_token",
-                "token_expires_at",
-                "login_state",
-                "login_state_at",
-                "completed_login",
-            ):
-                record.pop(key, None)
+            _clear_login(record)
             await self.store.put(user, record)
             return record
+
+    async def sync_from_web(
+        self,
+        server: str,
+        account_id: int,
+        nickname: str,
+        ships: list[dict],
+        qq: str = "",
+    ) -> dict:
+        """Apply a trusted web login to the explicit QQ and all matching bindings."""
+        if not isinstance(server, str) or server not in REGIONS:
+            raise UserError("服务器无效。")
+        account_id = _positive_int(account_id, "账号 ID")
+        if not isinstance(nickname, str) or not nickname.strip():
+            raise UserError("玩家昵称不能为空。")
+        nickname = nickname.strip()
+        if not isinstance(ships, list):
+            raise UserError("港口舰船列表无效。")
+        if not isinstance(qq, str) or (
+            qq and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", qq.strip())
+        ):
+            raise UserError("QQ 标识无效。")
+        qq = qq.strip()
+        normalized_ships = [_web_ship(ship) for ship in ships]
+
+        def matches(record: dict) -> bool:
+            if record.get("server") != server:
+                return False
+            try:
+                return int(record.get("account_id") or 0) == account_id
+            except (TypeError, ValueError, OverflowError):
+                return False
+
+        targets = {
+            key for key, record in self.store.all_players().items() if matches(record)
+        }
+        if qq:
+            targets.add(qq)
+        now = int(time.time())
+        account = {
+            "server": server,
+            "server_label": REGION_LABELS[server],
+            "account_id": account_id,
+            "nickname": nickname,
+        }
+        synced_qqs = []
+        for user_key in sorted(targets):
+            async with self.locks[user_key]:
+                record = self.store.get(user_key) or {}
+                if not matches(record):
+                    # A concurrent unbind/rebind must not be undone by an implicit sync.
+                    if user_key != qq:
+                        continue
+                    record = {}
+                record.setdefault("bound_at", now)
+                record.update(account, qq=user_key, verified=True, verified_at=now)
+                _clear_login(record)
+                updated = self.snapshot(record, normalized_ships, "full")
+                await self.store.put(user_key, updated)
+                synced_qqs.append(user_key)
+        return {
+            **account,
+            "count": len(normalized_ships),
+            "synced_qqs": synced_qqs,
+            "updated_at": now,
+        }
 
     async def login(self, user: str) -> str:
         """Create a fresh, single-use login even for a verified account."""

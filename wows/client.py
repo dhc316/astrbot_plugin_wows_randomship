@@ -1,12 +1,70 @@
 """Bounded asynchronous WG requests shared by account operations."""
 
 import asyncio
+import os
 import ssl
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+from urllib.parse import urlsplit
 
 import aiohttp
 
 from .constants import REGIONS
 from .domain import UserError, normalize_ship
+
+ICON_LIMIT = 2 * 1024 * 1024
+
+
+def https_image_url(value: object) -> str | None:
+    """Accept only absolute HTTPS image URLs without embedded credentials."""
+    if not isinstance(value, str) or not value.startswith("https://"):
+        return None
+    try:
+        parts = urlsplit(value)
+        if (
+            parts.hostname
+            and parts.username is None
+            and parts.port != 0
+            and not any(c.isspace() for c in value)
+        ):
+            return value
+    except ValueError:
+        pass
+    return None
+
+
+def _image_url(meta: dict) -> str | None:
+    images = meta.get("images")
+    if not isinstance(images, dict):
+        return None
+    return https_image_url(images.get("medium")) or https_image_url(images.get("small"))
+
+
+def _pool_ship(ship_id: int, meta: dict, translate) -> dict:
+    ship = normalize_ship(meta)
+    ship.pop("images", None)
+    ship.update(
+        ship_id=ship_id,
+        name_en=meta["name"],
+        name=translate(meta["name"]),
+        is_special=meta.get("is_special") is True,
+        image_url=_image_url(meta),
+    )
+    return ship
+
+
+def _write_icon(target: Path, data: bytearray) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+        os.replace(temporary, target)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 class WowsClient:
@@ -16,6 +74,7 @@ class WowsClient:
         self.application_id = application_id
         self.insecure = insecure
         self.session: aiohttp.ClientSession | None = None
+        self._icon_locks = defaultdict(asyncio.Lock)
         self._rate_lock = asyncio.Lock()
         self._last_request = 0.0
 
@@ -117,7 +176,7 @@ class WowsClient:
                 server,
                 "/wows/encyclopedia/ships/",
                 ship_id=ids[offset : offset + 100],
-                fields="ship_id,name,tier,nation,type,is_premium",
+                fields="ship_id,name,tier,nation,type,is_premium,is_special,images",
             )
             if isinstance(data, dict):
                 output.update(
@@ -130,6 +189,58 @@ class WowsClient:
         if any(str(ship_id) not in output for ship_id in ids):
             raise UserError("部分舰船资料获取不完整，已保留原船池，请稍后重试。")
         return output
+
+    async def ensure_ship_icon(
+        self,
+        server: str,
+        ship_id: int | str | None,
+        icon_dir: Path,
+        image_url: str | None = None,
+    ) -> Path | None:
+        """Return cached artwork, or let the card use its offline fallback."""
+        try:
+            if isinstance(ship_id, bool) or not isinstance(ship_id, (str, int)):
+                return None
+            sid = int(ship_id)
+            if sid <= 0:
+                return None
+            async with self._icon_locks[sid]:
+                target = icon_dir / f"{sid}.png"
+                if target.is_file() and target.stat().st_size > 0:
+                    return target
+
+                url = https_image_url(image_url)
+                if not url:
+                    data = await self.request(
+                        server if server in REGIONS else "asia",
+                        "/wows/encyclopedia/ships/",
+                        ship_id=sid,
+                        fields="ship_id,images",
+                    )
+                    url = _image_url(data[str(sid)])
+                    if not url:
+                        return None
+                return await self._download_icon(url, target)
+        except Exception:
+            # Neither WG outages nor an unwritable cache should interrupt a draw.
+            return None
+
+    async def _download_icon(self, url: str, target: Path) -> Path | None:
+        await self.start()
+        async with self.session.get(
+            url, timeout=aiohttp.ClientTimeout(total=12), allow_redirects=False
+        ) as response:
+            if response.status != 200 or (response.content_length or 0) > ICON_LIMIT:
+                return None
+            content = bytearray()
+            async for chunk in response.content.iter_chunked(64 * 1024):
+                if len(content) + len(chunk) > ICON_LIMIT:
+                    return None
+                content.extend(chunk)
+        if not content:
+            return None
+        await asyncio.to_thread(_write_icon, target, content)
+        return target
 
     async def public_pool(self, server: str, account_id: int, translate) -> list[dict]:
         """Fetch the public battle-history snapshot, including sold ships."""
@@ -145,17 +256,7 @@ class WowsClient:
             dict.fromkeys(int(row["ship_id"]) for row in rows if row.get("ship_id"))
         )
         meta = await self.ship_metadata(server, ids)
-        return [
-            normalize_ship(
-                {
-                    **meta[str(ship_id)],
-                    "ship_id": ship_id,
-                    "name_en": meta[str(ship_id)]["name"],
-                    "name": translate(meta[str(ship_id)]["name"]),
-                }
-            )
-            for ship_id in ids
-        ]
+        return [_pool_ship(sid, meta[str(sid)], translate) for sid in ids]
 
     async def full_pool(
         self, server: str, account_id: int, token: str, translate
@@ -176,14 +277,4 @@ class WowsClient:
             )
         ids = list(dict.fromkeys(int(ship_id) for ship_id in private["port"]))
         meta = await self.ship_metadata(server, ids)
-        return [
-            normalize_ship(
-                {
-                    **meta[str(ship_id)],
-                    "ship_id": ship_id,
-                    "name_en": meta[str(ship_id)]["name"],
-                    "name": translate(meta[str(ship_id)]["name"]),
-                }
-            )
-            for ship_id in ids
-        ]
+        return [_pool_ship(sid, meta[str(sid)], translate) for sid in ids]

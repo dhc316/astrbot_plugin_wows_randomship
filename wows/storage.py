@@ -52,6 +52,10 @@ class AccountStore:
         """Return a detached account snapshot."""
         return copy.deepcopy(self.records.get(str(user)))
 
+    def all_players(self) -> dict[str, dict]:
+        """Return a detached snapshot of the players in accounts.json."""
+        return copy.deepcopy(self.records)
+
     async def put(self, user: str, record: dict | None) -> None:
         """Commit one account change without losing concurrent users.
 

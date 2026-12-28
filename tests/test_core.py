@@ -13,8 +13,10 @@ import types
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
+
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 package = types.ModuleType("randomship_test_package")
@@ -34,6 +36,15 @@ SHIP = {
     "nation": "usa",
     "type": "Battleship",
 }
+WEB_SHIP = {**SHIP, "ship_id": 2, "name": "未出战战舰", "is_special": True}
+ICON_URL = "https://example.invalid/1.png"
+ICON_PIXEL = (1, 2, 3)
+
+
+def tiny_png():
+    buffer = io.BytesIO()
+    Image.new("RGB", (8, 4), ICON_PIXEL).save(buffer, "PNG")
+    return buffer.getvalue()
 
 
 class FakeAPI:
@@ -84,6 +95,57 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
         await self.service.bind("100", "eu", "test-player")
         self.assertEqual(self.api.public_calls, 2)
         self.assertEqual(self.store.get("100")["server"], "eu")
+
+    async def test_web_sync_creates_explicit_binding_and_refreshes_existing_match(self):
+        result = await self.service.sync_from_web(
+            "asia", 42, "renamed", [SHIP, WEB_SHIP], qq="200"
+        )
+        self.assertCountEqual(result["synced_qqs"], ["100", "200"])
+        self.assertEqual(result["count"], 2)
+        reloaded = storage.AccountStore(self.store.path.parent)
+        reloaded.load()
+        for qq in ("100", "200"):
+            record = reloaded.get(qq)
+            self.assertEqual(record["qq"], qq)
+            self.assertEqual((record["server"], record["account_id"]), ("asia", 42))
+            self.assertEqual(record["nickname"], "renamed")
+            self.assertIs(record["verified"], True)
+            pool = record["pool"]
+            self.assertEqual((pool["source"], pool["count"]), ("full", 2))
+            self.assertEqual([s["ship_id"] for s in pool["ships"]], [1, 2])
+            self.assertTrue(pool["ships"][1]["is_special"])
+
+    async def test_web_sync_without_qq_replaces_only_matching_ports_on_disk(self):
+        await self.service.bind("200", "asia", "second")
+        await self.service.bind("300", "eu", "test-player")
+        with patch.object(
+            self.api,
+            "find_account",
+            return_value={"account_id": 43, "nickname": "other"},
+        ):
+            await self.service.bind("400", "asia", "other")
+        before = self.store.all_players()
+        result = await self.service.sync_from_web(
+            "asia", 42, "renamed", [WEB_SHIP], qq=""
+        )
+        self.assertCountEqual(result["synced_qqs"], ["100", "200"])
+        players = json.loads(self.store.path.read_text(encoding="utf-8"))["players"]
+        self.assertEqual(players.keys(), before.keys())
+        for qq in ("100", "200"):
+            self.assertIs(players[qq]["verified"], True)
+            pool = players[qq]["pool"]
+            self.assertEqual(pool["source"], "full")
+            self.assertEqual([s["ship_id"] for s in pool["ships"]], [2])
+        for qq in ("300", "400"):
+            self.assertEqual(players[qq], before[qq])
+
+    async def test_web_sync_explicit_qq_updates_a_different_previous_binding(self):
+        await self.service.sync_from_web("eu", 43, "new-player", [WEB_SHIP], qq="100")
+        record = self.store.get("100")
+        self.assertEqual((record["server"], record["account_id"]), ("eu", 43))
+        self.assertIs(record["verified"], True)
+        self.assertEqual(record["pool"]["source"], "full")
+        self.assertEqual([s["ship_id"] for s in record["pool"]["ships"]], [2])
 
     async def test_full_login_then_public_refresh_then_second_full_login(self):
         for cycle in range(2):
@@ -274,8 +336,6 @@ class LocalTests(unittest.TestCase):
             self.assertLessEqual(len(list(Path(directory).glob("card-*.png"))), 64)
 
     def test_bundled_font_and_long_ship_name_render_without_system_fonts(self):
-        from PIL import Image
-
         self.assertTrue(cards.BUNDLED_FONT.is_file())
         self.assertEqual(cards.font(24).path, str(cards.BUNDLED_FONT))
         with tempfile.TemporaryDirectory() as directory:
@@ -298,6 +358,96 @@ class LocalTests(unittest.TestCase):
                 self.assertEqual(image.width, 1080)
                 self.assertGreater(image.height, 810)
                 image.verify()
+
+    def test_ship_card_icon_fallback_and_gold_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            renderer = cards.Cards(root, root / "missing.ttf", ROOT / "logo.png")
+            icon = root / "1.png"
+            icon.write_bytes(tiny_png())
+            cases = ((None, None), ("is_premium", icon), ("is_special", None))
+            for flag, path in cases:
+                ship = {**SHIP, flag: True} if flag else dict(SHIP)
+                with (
+                    self.subTest(flag=flag, icon=path),
+                    patch.object(renderer, "text", wraps=renderer.text) as text,
+                    patch.object(
+                        cards,
+                        "_draw_silhouette_fallback",
+                        wraps=cards._draw_silhouette_fallback,
+                    ) as fallback,
+                ):
+                    output = renderer.render_ship(
+                        ship, "完整港口", "10级", 1, icon_path=path
+                    )
+                    # The tier is always gold; inspect only the actual name draw.
+                    colors = [
+                        c.args[4] for c in text.call_args_list if c.args[2] == SHIP["name"]
+                    ]
+                    self.assertEqual(len(colors), 1)
+                    self.assertEqual(colors[0] == cards.GOLD, flag is not None)
+                    with Image.open(output) as image:
+                        self.assertEqual(image.format, "PNG")
+                        image.load()
+                        if path is None:
+                            fallback.assert_called_once()
+                        else:
+                            fallback.assert_not_called()
+                            pixels = image.getcolors(image.width * image.height)
+                            self.assertIn(ICON_PIXEL, {rgb for _, rgb in pixels})
+
+
+class ShipIconTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.icons = Path(self.enterContext(tempfile.TemporaryDirectory())) / "icons"
+        self.api = client_module.WowsClient("synthetic")
+        self.api.session = MagicMock(closed=False)
+        self.get = self.api.session.get
+        self.request = self.enterContext(patch.object(self.api, "request"))
+
+    def respond(self, status, body):
+        async def iter_chunked(size):
+            yield body[:8]
+            yield body[8:]
+
+        self.get.return_value.__aenter__.return_value = types.SimpleNamespace(
+            status=status,
+            content_length=len(body),
+            content=types.SimpleNamespace(iter_chunked=iter_chunked),
+        )
+
+    async def test_cache_miss_downloads_png_and_hit_skips_all_requests(self):
+        png = tiny_png()
+        self.request.return_value = {"1": {"images": {"medium": ICON_URL}}}
+        self.respond(200, png)
+        path = await self.api.ensure_ship_icon("asia", 1, self.icons)
+        self.assertEqual(path, self.icons / "1.png")
+        self.assertEqual(path.read_bytes(), png)
+        self.assertEqual(await self.api.ensure_ship_icon("asia", "1", self.icons), path)
+        self.request.assert_awaited_once()
+        self.get.assert_called_once()
+        self.assertEqual(self.get.call_args.args[0], ICON_URL)
+
+    async def test_network_and_http_errors_leave_no_cached_file(self):
+        self.respond(503, b"unavailable")
+        for error in (ConnectionError("offline"), None):
+            with self.subTest(error=error):
+                self.get.reset_mock()
+                self.get.side_effect = error
+                path = await self.api.ensure_ship_icon("asia", 1, self.icons, ICON_URL)
+                self.assertIsNone(path)
+                self.get.assert_called_once()
+                self.assertFalse((self.icons / "1.png").exists())
+        self.request.assert_not_awaited()
+
+    async def test_invalid_ship_ids_never_request_an_icon(self):
+        for sid in (None, "", "not-a-number", 0, -1, True):
+            with self.subTest(ship_id=sid):
+                self.assertIsNone(
+                    await self.api.ensure_ship_icon("asia", sid, self.icons, ICON_URL)
+                )
+        self.get.assert_not_called()
+        self.request.assert_not_awaited()
 
 
 class ClientTests(unittest.IsolatedAsyncioTestCase):

@@ -51,7 +51,8 @@ class WowsRandomShip(Star):
     def __init__(self, context: Context, config: dict | None = None):
         super().__init__(context)
         self.config = config if config is not None else {}
-        self.directory = Path(StarTools.get_data_dir(PLUGIN_NAME))
+        self.data_dir = Path(StarTools.get_data_dir(PLUGIN_NAME))
+        self.directory = self.data_dir
         package = Path(__file__).resolve().parent
         self.store = AccountStore(self.directory)
         self.store.load()
@@ -143,6 +144,7 @@ class WowsRandomShip(Star):
         condition="",
         candidates=0,
         verified=None,
+        icon_path: Path | None = None,
     ):
         """Send the local card; fall back if either rendering or delivery fails."""
         text = "\n".join([title, subtitle, *lines])
@@ -161,6 +163,7 @@ class WowsRandomShip(Star):
                     condition,
                     candidates,
                     verified,
+                    icon_path=icon_path,
                 )
             await event.send(event.image_result(str(path)))
             return None
@@ -350,6 +353,15 @@ class WowsRandomShip(Star):
                 lines.append("仅显示前 100 艘，请缩小条件。")
             return await self.card_reply(event, "匹配舰船", lines[0], lines[1:])
         chosen = random.choice(matched)
+        try:
+            icon_path = await self.client.ensure_ship_icon(
+                (record or {}).get("server", "asia"),
+                chosen.get("ship_id"),
+                self.data_dir / "ship_icons",
+                chosen.get("image_url"),
+            )
+        except Exception:
+            icon_path = None
         lines = [
             f"{TYPE_LABELS.get(chosen.get('type'), chosen.get('type', ''))} · T{chosen.get('tier', '?')} · {NATION_LABELS.get(chosen.get('nation'), chosen.get('nation', ''))}",
             f"船池：{label}",
@@ -366,6 +378,7 @@ class WowsRandomShip(Star):
             condition=query.describe(),
             candidates=len(matched),
             verified=bool(record.get("verified")) if use_mine and record else None,
+            icon_path=icon_path,
         )
 
     @filter.command("wwshelp")
