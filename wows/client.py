@@ -113,11 +113,6 @@ class WowsClient:
         Raises:
             UserError: The transport or API rejected the request.
         """
-        await self.start()
-        async with self._rate_lock:
-            loop = asyncio.get_running_loop()
-            await asyncio.sleep(max(0, 0.14 - (loop.time() - self._last_request)))
-            self._last_request = loop.time()
         values = {"application_id": self.application_id}
         values.update(
             {
@@ -125,25 +120,63 @@ class WowsClient:
                 for key, val in params.items()
             }
         )
-        try:
-            async with self.session.get(
-                REGIONS[server]["api"] + route, params=values
-            ) as response:
-                if response.status != 200:
-                    raise UserError(
-                        f"WG 服务暂不可用（HTTP {response.status}），请稍后再试。"
-                    )
-                payload = await response.json(content_type=None)
-        except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
-            raise UserError("WG 请求失败或超时，请稍后再试；原船池未更改。") from exc
-        if not isinstance(payload, dict):
-            raise UserError("WG 返回了无法识别的数据，原船池未更改。")
-        if payload.get("status") != "ok":
-            code = str((payload.get("error") or {}).get("code") or "未知")
+        last_error: UserError | None = None
+        for attempt in range(3):
+            await self.start()
+            async with self._rate_lock:
+                loop = asyncio.get_running_loop()
+                await asyncio.sleep(max(0, 0.14 - (loop.time() - self._last_request)))
+                self._last_request = loop.time()
+            try:
+                async with self.session.get(
+                    REGIONS[server]["api"] + route, params=values
+                ) as response:
+                    if response.status in (429, 500, 502, 503, 504):
+                        last_error = UserError(
+                            f"WG 服务暂时繁忙（HTTP {response.status}），请稍后再试。"
+                        )
+                        if attempt < 2:
+                            await asyncio.sleep(0.6 * (2**attempt))
+                            continue
+                        raise last_error
+                    if response.status != 200:
+                        raise UserError(
+                            f"WG 服务暂不可用（HTTP {response.status}），请稍后再试。"
+                        )
+                    payload = await response.json(content_type=None)
+            except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+                last_error = UserError("WG 请求失败或超时，请稍后再试；原船池未更改。")
+                if attempt < 2:
+                    await asyncio.sleep(0.6 * (2**attempt))
+                    continue
+                raise last_error from exc
+            if not isinstance(payload, dict):
+                raise UserError("WG 返回了无法识别的数据，原船池未更改。")
+            if payload.get("status") == "ok":
+                return payload.get("data")
+
+            err = payload.get("error") or {}
+            code = str(err.get("code") or "未知")
+            reason = str(err.get("message") or "")
+            if code == "407" and reason == "REQUEST_LIMIT_EXCEEDED":
+                last_error = UserError(
+                    "WG 接口触发频率限制（407 REQUEST_LIMIT_EXCEEDED），请稍后重试或在配置中填写个人 application_id。"
+                )
+                if attempt < 2:
+                    await asyncio.sleep(0.8 * (2**attempt))
+                    continue
+                raise last_error
+            if reason in ("INVALID_APPLICATION_ID", "APPLICATION_IS_BLOCKED"):
+                raise UserError(
+                    f"WG 应用 ID 无效或不可用（{code} {reason}），请检查插件配置中的 application_id。"
+                )
+            if reason == "INVALID_ACCESS_TOKEN":
+                raise UserError("登录授权已过期或无效，请重新发送“登录”或从网页端登录同步。")
+            detail = f"{code} {reason}".strip()
             raise UserError(
-                f"WG 拒绝了请求（代码 {code}）。请检查账号，验证时可重新发送“登录”。"
+                f"WG 拒绝了请求（代码 {detail}）。请检查账号，验证时可重新发送“登录”。"
             )
-        return payload.get("data")
+        raise last_error or UserError("WG 请求失败，请稍后再试。")
 
     async def find_account(self, server: str, nickname: str) -> dict:
         """Resolve an exact nickname, allowing a unique search result."""
@@ -168,25 +201,27 @@ class WowsClient:
         )
 
     async def ship_metadata(self, server: str, ids: list[int]) -> dict:
-        """Fetch complete metadata for every requested ship ID."""
+        """Fetch metadata for every requested ship ID, skipping retired/event null entries."""
         output = {}
         ids = list(dict.fromkeys(ids))
         for offset in range(0, len(ids), 100):
+            batch = ids[offset : offset + 100]
             data = await self.request(
                 server,
                 "/wows/encyclopedia/ships/",
-                ship_id=ids[offset : offset + 100],
+                ship_id=batch,
                 fields="ship_id,name,tier,nation,type,is_premium,is_special,images",
             )
-            if isinstance(data, dict):
-                output.update(
-                    {
-                        key: value
-                        for key, value in data.items()
-                        if isinstance(value, dict)
-                    }
-                )
-        if any(str(ship_id) not in output for ship_id in ids):
+            if not isinstance(data, dict):
+                raise UserError("部分舰船资料获取不完整，已保留原船池，请稍后重试。")
+            output.update(
+                {
+                    key: value
+                    for key, value in data.items()
+                    if isinstance(value, dict)
+                }
+            )
+        if ids and not output:
             raise UserError("部分舰船资料获取不完整，已保留原船池，请稍后重试。")
         return output
 
@@ -256,7 +291,7 @@ class WowsClient:
             dict.fromkeys(int(row["ship_id"]) for row in rows if row.get("ship_id"))
         )
         meta = await self.ship_metadata(server, ids)
-        return [_pool_ship(sid, meta[str(sid)], translate) for sid in ids]
+        return [_pool_ship(sid, meta[str(sid)], translate) for sid in ids if str(sid) in meta]
 
     async def full_pool(
         self, server: str, account_id: int, token: str, translate
@@ -277,4 +312,4 @@ class WowsClient:
             )
         ids = list(dict.fromkeys(int(ship_id) for ship_id in private["port"]))
         meta = await self.ship_metadata(server, ids)
-        return [_pool_ship(sid, meta[str(sid)], translate) for sid in ids]
+        return [_pool_ship(sid, meta[str(sid)], translate) for sid in ids if str(sid) in meta]
