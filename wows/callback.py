@@ -6,6 +6,7 @@ import secrets
 
 from aiohttp import web
 
+from .constants import VERSION
 from .domain import UserError
 
 
@@ -115,7 +116,7 @@ class CallbackServer:
     async def ping(self, request: web.Request) -> web.Response:
         """Expose service availability without account information."""
         return web.json_response(
-            {"ok": True, "service": "wows-random-ship", "version": "4.0.0"}
+            {"ok": True, "service": "wows-random-ship", "version": VERSION}
         )
 
     async def start(self) -> None:

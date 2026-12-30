@@ -119,6 +119,20 @@ def _stop_event(event) -> None:
         event.stop_event()
 
 
+def _is_private_chat(event) -> bool:
+    if hasattr(event, "is_private_chat"):
+        return bool(event.is_private_chat())
+    if hasattr(event, "get_group_id"):
+        return not bool(event.get_group_id())
+    return False
+
+
+def _is_admin(event) -> bool:
+    if hasattr(event, "is_admin"):
+        return bool(event.is_admin())
+    return False
+
+
 async def _send_text(event, text: str) -> None:
     if MessageChain is not None:
         await event.send(MessageChain().message(text))
@@ -359,7 +373,7 @@ class WowsRandomShip(Star):
                 + "\n授权后 Django 网页会显示港口更新结果。可随时重复登录；自动回跳不可达时，请私聊提交回调网址：/随机战舰 验证 <网址>"
             )
         if action == "verify":
-            if not event.is_private_chat():
+            if not _is_private_chat(event):
                 raise UserError("请私聊发送验证指令，避免在群中暴露授权凭证。")
             params = oauth_params(rest)
             if not params.get("access_token"):
@@ -410,8 +424,11 @@ class WowsRandomShip(Star):
             lines = ["尚未绑定。发送 /随机战舰 绑定 亚服 昵称"]
             if record:
                 pool = record.get("pool") or {}
-                stamp = datetime.fromtimestamp(pool.get("fetched_at") or 0).strftime(
-                    "%Y-%m-%d %H:%M"
+                fetched_at = pool.get("fetched_at") or 0
+                stamp = (
+                    datetime.fromtimestamp(fetched_at).strftime("%Y-%m-%d %H:%M")
+                    if fetched_at > 0
+                    else "未知"
                 )
                 lines = [
                     f"账号：{record['nickname']} · {REGION_LABELS[record['server']]}",
@@ -424,7 +441,7 @@ class WowsRandomShip(Star):
                 event, "账号状态", f"全船池 {len(self.pool.ships)} 艘", lines
             )
         if action == "update":
-            if self.config.get("update_admin_only", False) and not event.is_admin():
+            if self.config.get("update_admin_only", False) and not _is_admin(event):
                 raise UserError("只有管理员可以更新全船池。")
             await _send_text(event, "正在更新全船池资料…")
             return await self.card_reply(

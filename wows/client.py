@@ -252,7 +252,8 @@ class WowsClient:
                         ship_id=sid,
                         fields="ship_id,images",
                     )
-                    url = _image_url(data[str(sid)])
+                    meta = data.get(str(sid)) if isinstance(data, dict) else None
+                    url = _image_url(meta) if isinstance(meta, dict) else None
                     if not url:
                         return None
                 return await self._download_icon(url, target)

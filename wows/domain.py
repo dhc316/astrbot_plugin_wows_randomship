@@ -99,7 +99,10 @@ def normalize_ship(ship: dict) -> dict:
     nation = str(result.get("nation") or "").lower()
     result["nation"] = NATION_CODE_ALIASES.get(nation, nation)
     if result.get("tier") is not None:
-        result["tier"] = int(result["tier"])
+        try:
+            result["tier"] = int(result["tier"])
+        except (TypeError, ValueError):
+            result["tier"] = None
     return result
 
 
