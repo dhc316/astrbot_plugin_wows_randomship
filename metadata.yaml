@@ -5,4 +5,4 @@ desc: 战舰世界的随机抽船工具，解决你不知道开什么的困扰�
 version: v1.0.0
 author: dhc316
 repo: https://github.com/dhc316/astrbot_plugin_wows_randomship
-astrbot_version: ">=4.29.4,<5"
+astrbot_version: ">=3.4.0,<5"

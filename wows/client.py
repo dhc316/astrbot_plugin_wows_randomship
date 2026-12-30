@@ -144,7 +144,7 @@ class WowsClient:
                             f"WG 服务暂不可用（HTTP {response.status}），请稍后再试。"
                         )
                     payload = await response.json(content_type=None)
-            except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+            except (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
                 last_error = UserError("WG 请求失败或超时，请稍后再试；原船池未更改。")
                 if attempt < 2:
                     await asyncio.sleep(0.6 * (2**attempt))

@@ -134,7 +134,7 @@ class FleetPool:
                                 response.raise_for_status()
                                 info = await response.json(content_type=None)
                                 break
-                        except (aiohttp.ClientError, TimeoutError, ValueError):
+                        except (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, ValueError):
                             continue
                     if not isinstance(info, dict) or not info.get(
                         "update_server_enabled"
@@ -193,6 +193,7 @@ class FleetPool:
                 raise
             except (
                 aiohttp.ClientError,
+                asyncio.TimeoutError,
                 TimeoutError,
                 OSError,
                 ValueError,

@@ -1,15 +1,38 @@
 """WOWS random ships: local draws, public refresh, and repeatable full ports."""
 
+from __future__ import annotations
+
 import asyncio
 import json
 import random
 import re
+import warnings
 from datetime import datetime
 from pathlib import Path
 
 from astrbot.api import logger
-from astrbot.api.event import AstrMessageEvent, MessageChain, filter
-from astrbot.api.star import Context, Star, StarTools
+from astrbot.api.event import AstrMessageEvent, filter
+from astrbot.api.star import Context, Star
+
+try:
+    from astrbot.api.event import MessageChain
+except ImportError:
+    MessageChain = None  # type: ignore[assignment]
+
+try:
+    from astrbot.api.star import StarTools
+except ImportError:
+    StarTools = None  # type: ignore[assignment]
+
+try:
+    from astrbot.api.star import register as _astrbot_register
+except ImportError:
+    _astrbot_register = None
+
+try:
+    import astrbot.api.message_components as _Comp
+except ImportError:
+    _Comp = None
 
 from .wows.callback import CallbackServer
 from .wows.cards import Cards
@@ -45,13 +68,78 @@ HELP = [
 ]
 
 
+def _needs_legacy_register() -> bool:
+    """Apply @register only on AstrBot <= v3.5.19 (v3.5.20+ / v4.x auto-discovers Star)."""
+    try:
+        from astrbot import __version__ as ver
+
+        parts = tuple(int(p) for p in re.findall(r"\d+", str(ver))[:3])
+        return len(parts) >= 2 and parts <= (3, 5, 19)
+    except Exception:
+        return True
+
+
+def _compat_register(name: str, author: str, desc: str, version: str, repo: str):
+    if _astrbot_register is not None and _needs_legacy_register():
+        def _apply(cls):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", DeprecationWarning)
+                return _astrbot_register(name, author, desc, version, repo)(cls)
+        return _apply
+    return lambda cls: cls
+
+
+def _resolve_data_dir(plugin_name: str) -> Path:
+    """Support AstrBot v4 StarTools.get_data_dir(name), v3.5 no-arg, and v3.4 fallback."""
+    if StarTools is not None and hasattr(StarTools, "get_data_dir"):
+        try:
+            return Path(StarTools.get_data_dir(plugin_name))
+        except TypeError:
+            try:
+                return Path(StarTools.get_data_dir())
+            except Exception:
+                pass
+        except Exception:
+            pass
+    fallback = Path("data") / "plugin_data" / plugin_name
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
+
+
+def _event_text(event) -> str:
+    if hasattr(event, "get_message_str"):
+        text = event.get_message_str()
+        if isinstance(text, str):
+            return text.strip()
+    return str(getattr(event, "message_str", "") or "").strip()
+
+
+def _stop_event(event) -> None:
+    if hasattr(event, "stop_event"):
+        event.stop_event()
+
+
+async def _send_text(event, text: str) -> None:
+    if MessageChain is not None:
+        await event.send(MessageChain().message(text))
+    else:
+        await event.send(event.plain_result(text))
+
+
+@_compat_register(
+    PLUGIN_NAME,
+    "dhc316",
+    "战舰世界的随机抽船工具，支持公开船池与登录获取完整港口。",
+    VERSION,
+    "https://github.com/dhc316/astrbot_plugin_wows_randomship",
+)
 class WowsRandomShip(Star):
     """Keep message handling separate from account and catalog transactions."""
 
     def __init__(self, context: Context, config: dict | None = None):
         super().__init__(context)
         self.config = config if config is not None else {}
-        self.data_dir = Path(StarTools.get_data_dir(PLUGIN_NAME))
+        self.data_dir = _resolve_data_dir(PLUGIN_NAME)
         self.directory = self.data_dir
         package = Path(__file__).resolve().parent
         self.store = AccountStore(self.directory)
@@ -76,9 +164,23 @@ class WowsRandomShip(Star):
         )
         self.callback = None
         self.background = None
+        self._started = False
+        self._init_lock: asyncio.Lock | None = None
+
+    async def _ensure_started(self) -> None:
+        """Lazily initialize on older AstrBot v3.x releases that do not call initialize()."""
+        if self._started:
+            return
+        if self._init_lock is None:
+            self._init_lock = asyncio.Lock()
+        async with self._init_lock:
+            if not self._started:
+                await self.initialize()
 
     async def initialize(self) -> None:
         """Start shared HTTP, optional callbacks, and catalog maintenance."""
+        if self._started:
+            return
         await self.client.start()
         if self.config.get("callback_enabled", True):
             self.callback = CallbackServer(
@@ -98,20 +200,24 @@ class WowsRandomShip(Star):
         self.background = asyncio.create_task(
             self.maintain_catalog(), name="wows-catalog"
         )
+        self._started = True
         logger.info(
             "WOWS random ship v%s ready; catalog=%s", VERSION, len(self.pool.ships)
         )
 
     async def terminate(self) -> None:
         """Drain callbacks and stop background work before closing HTTP."""
+        self._started = False
         if self.callback:
             await self.callback.stop()
+            self.callback = None
         if self.background:
             self.background.cancel()
             try:
                 await self.background
             except asyncio.CancelledError:
                 pass
+            self.background = None
         await self.client.close()
 
     async def maintain_catalog(self) -> None:
@@ -166,7 +272,12 @@ class WowsRandomShip(Star):
                     verified,
                     icon_path=icon_path,
                 )
-            await event.send(event.image_result(str(path)))
+            if hasattr(event, "image_result"):
+                await event.send(event.image_result(str(path)))
+            elif _Comp is not None and hasattr(event, "chain_result"):
+                await event.send(event.chain_result([_Comp.Image.fromFileSystem(str(path))]))
+            else:
+                return event.plain_result(text)
             return None
         except Exception as exc:
             logger.warning(
@@ -178,9 +289,10 @@ class WowsRandomShip(Star):
     @filter.command("随机战舰")
     async def random_ship(self, event: AstrMessageEvent):
         """Draw a ship or manage an account; use /随机战舰 帮助 for usage."""
-        raw = (event.get_message_str() or "").strip()
+        raw = _event_text(event)
         raw = re.sub(r"^/?随机战舰(?:\s+|[，,:：]+|$)", "", raw, count=1).strip()
         try:
+            await self._ensure_started()
             if len(raw) > 4096:
                 raise UserError("输入内容过长，请检查指令。")
             result = await self.dispatch(event, str(event.get_sender_id()), raw)
@@ -194,7 +306,7 @@ class WowsRandomShip(Star):
                 "处理暂时失败，原船池未主动清空，请稍后重试或联系管理员。"
             )
         finally:
-            event.stop_event()
+            _stop_event(event)
 
     async def dispatch(self, event, user: str, raw: str):
         """Route one command without splitting callback query strings."""
@@ -215,7 +327,7 @@ class WowsRandomShip(Star):
             values = rest.split(maxsplit=1)
             if len(values) != 2 or values[0].lower() not in REGION_ALIASES:
                 raise UserError("用法：/随机战舰 绑定 <亚服/欧服/美服/俄服> <昵称>")
-            await event.send(MessageChain().message("正在查询账号并获取公开船池…"))
+            await _send_text(event, "正在查询账号并获取公开船池…")
             record, reused = await self.service.bind(
                 user, REGION_ALIASES[values[0].lower()], values[1].strip()
             )
@@ -231,7 +343,7 @@ class WowsRandomShip(Star):
                 ],
             )
         if action == "refresh_port":
-            await event.send(MessageChain().message("正在更新个人公开船池…"))
+            await _send_text(event, "正在更新个人公开船池…")
             record = await self.service.refresh_public(user)
             return await self.card_reply(
                 event,
@@ -314,7 +426,7 @@ class WowsRandomShip(Star):
         if action == "update":
             if self.config.get("update_admin_only", False) and not event.is_admin():
                 raise UserError("只有管理员可以更新全船池。")
-            await event.send(MessageChain().message("正在更新全船池资料…"))
+            await _send_text(event, "正在更新全船池资料…")
             return await self.card_reply(
                 event,
                 "全船池资料",
@@ -403,4 +515,4 @@ class WowsRandomShip(Star):
             if result is not None:
                 yield result
         finally:
-            event.stop_event()
+            _stop_event(event)
